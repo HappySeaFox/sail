@@ -42,14 +42,25 @@ void webp_private_fill_color(uint8_t* pixels,
 {
     uint8_t* scanline = pixels + y * bytes_per_line + x * bytes_per_pixel;
 
-    /* Never write more than a single pixel takes and never read past the color. */
-    const unsigned bytes_to_copy = bytes_per_pixel < sizeof(color) ? bytes_per_pixel : (unsigned)sizeof(color);
+    /*
+     * WebP stores the background as a uint32: alpha in the low 8 bits, then red,
+     * green, and blue. The canvas pixels are straight RGBA.
+     */
+    const uint8_t rgba[4] = {
+        (uint8_t)((color >> 8) & 0xff),
+        (uint8_t)((color >> 16) & 0xff),
+        (uint8_t)((color >> 24) & 0xff),
+        (uint8_t)(color & 0xff),
+    };
+
+    /* Never write more than a single pixel takes. */
+    const unsigned bytes_to_copy = bytes_per_pixel < sizeof(rgba) ? bytes_per_pixel : (unsigned)sizeof(rgba);
 
     for (unsigned row = 0; row < height; row++, scanline += bytes_per_line)
     {
         for (unsigned column = 0; column < width * bytes_per_pixel; column += bytes_per_pixel)
         {
-            memcpy(scanline + column, &color, bytes_to_copy);
+            memcpy(scanline + column, rgba, bytes_to_copy);
         }
     }
 }
