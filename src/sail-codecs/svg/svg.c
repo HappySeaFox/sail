@@ -24,6 +24,7 @@
 */
 
 #include <limits.h>
+#include <math.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <string.h>
@@ -192,7 +193,14 @@ SAIL_EXPORT sail_status_t sail_codec_load_seek_next_frame_v8_svg(void* state, st
     const double svg_height = svg_state->nsvg_image->height;
 #endif
 
-    if (svg_width < 1 || svg_width > UINT_MAX || svg_height < 1 || svg_height > UINT_MAX)
+    /*
+     * NaN compares false with every limit, so it skips this test and the later
+     * cast to unsigned is undefined. NanoSVG produces NaN when it guesses the
+     * size from coordinates that do not fit in a float, such as a rect at
+     * 1e99999 and no width or height on the svg element.
+     */
+    if (!isfinite(svg_width) || !isfinite(svg_height) || svg_width < 1 || svg_width > UINT_MAX || svg_height < 1
+        || svg_height > UINT_MAX)
     {
         SAIL_LOG_ERROR("SVG: Image dimensions %fx%f are out of the supported range", svg_width, svg_height);
         SAIL_LOG_AND_RETURN(SAIL_ERROR_INVALID_IMAGE);
