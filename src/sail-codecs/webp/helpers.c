@@ -67,21 +67,44 @@ sail_status_t webp_private_blend_over(
 
         while (width--)
         {
-            const double src_a = *(src + 3) / 255.0;
-            const double dst_a = *(dst + 3) / 255.0;
+            const double src_a = src[3] / 255.0;
+            const double dst_a = dst[3] / 255.0;
+            const double out_a = src_a + dst_a * (1.0 - src_a);
+            unsigned channel;
 
-            *dst = (uint8_t)(src_a * (*src) + (1 - src_a) * dst_a * (*dst));
-            src++;
-            dst++;
-            *dst = (uint8_t)(src_a * (*src) + (1 - src_a) * dst_a * (*dst));
-            src++;
-            dst++;
-            *dst = (uint8_t)(src_a * (*src) + (1 - src_a) * dst_a * (*dst));
-            src++;
-            dst++;
-            *dst = (uint8_t)((src_a + (1 - src_a) * dst_a) * 255);
-            src++;
-            dst++;
+            /* Straight alpha over. Divide by the resulting alpha so RGB stays straight. */
+            if (out_a == 0.0)
+            {
+                dst[0] = 0;
+                dst[1] = 0;
+                dst[2] = 0;
+                dst[3] = 0;
+            }
+            else
+            {
+                for (channel = 0; channel < 3; channel++)
+                {
+                    const double value = (src[channel] * src_a + dst[channel] * dst_a * (1.0 - src_a)) / out_a;
+
+                    if (value <= 0.0)
+                    {
+                        dst[channel] = 0;
+                    }
+                    else if (value >= 255.0)
+                    {
+                        dst[channel] = 255;
+                    }
+                    else
+                    {
+                        dst[channel] = (uint8_t)(value + 0.5);
+                    }
+                }
+
+                dst[3] = (uint8_t)(out_a * 255.0 + 0.5);
+            }
+
+            src += 4;
+            dst += 4;
         }
     }
     else
