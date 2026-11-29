@@ -2,12 +2,12 @@
 #
 [codec]
 layout=8
-version=0.1.3
+version=0.1.4
 priority=@SVG_CODEC_PRIORITY@
 name=SVG
 description=Scalable Vector Graphics
 magic-numbers=3C 3F 78 6D 6C
-extensions=svg;svgz
+extensions=svg
 mime-types=image/svg+xml
 
 [load-features]
