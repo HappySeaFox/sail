@@ -55,6 +55,7 @@ struct webp_state
     unsigned frame_number;
     uint32_t background_color;
     uint32_t frame_count;
+    bool is_animation;
     unsigned bytes_per_pixel;
     unsigned frame_x;
     unsigned frame_y;
@@ -95,6 +96,7 @@ static sail_status_t alloc_webp_state(struct sail_io* io,
         .frame_number         = 0,
         .background_color     = 0,
         .frame_count          = 0,
+        .is_animation         = false,
         .bytes_per_pixel      = 0,
         .frame_x              = 0,
         .frame_y              = 0,
@@ -239,6 +241,9 @@ SAIL_EXPORT sail_status_t sail_codec_load_init_v8_webp(struct sail_io* io,
     {
         SAIL_LOG_WARNING("WEBP: ANIMATION_FLAG is set but bitstream has no animation");
     }
+
+    /* Either signal means this is an animation and frames must be blended. */
+    webp_state->is_animation = features.has_animation || (format_flags & ANIMATION_FLAG);
 
     /* Construct a canvas image. */
     struct sail_image* image_local;
@@ -390,6 +395,15 @@ SAIL_EXPORT sail_status_t sail_codec_load_seek_next_frame_v8_webp(void* state, s
     webp_state->frame_height         = webp_state->webp_iterator->height;
     webp_state->frame_dispose_method = webp_state->webp_iterator->dispose_method;
     webp_state->frame_blend_method   = webp_state->webp_iterator->blend_method;
+
+    /*
+     * A still image has nothing to blend with. Demux still reports WEBP_MUX_BLEND
+     * and an opaque white background, which flattens the alpha channel.
+     */
+    if (!webp_state->is_animation)
+    {
+        webp_state->frame_blend_method = WEBP_MUX_NO_BLEND;
+    }
 
     /* Every frame must fit into the canvas as we write into it directly. */
     if (webp_state->frame_x + webp_state->frame_width > webp_state->canvas_image->width
