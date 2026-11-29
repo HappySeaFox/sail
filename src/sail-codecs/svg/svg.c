@@ -215,6 +215,27 @@ SAIL_EXPORT sail_status_t sail_codec_load_seek_next_frame_v8_svg(void* state, st
     image_local->pixel_format   = SAIL_PIXEL_FORMAT_BPP32_RGBA;
     image_local->bytes_per_line = sail_bytes_per_line(image_local->width, image_local->pixel_format);
 
+#ifndef SAIL_RESVG
+    /*
+     * NanoSVG takes width, height and stride as int. It clears each row with
+     * memset of w * 4 bytes and addresses rows as y * stride. Both products
+     * are signed, so a width of 536870912 already makes w * 4 negative.
+     */
+    const bool nanosvg_row_overflows =
+        image_local->width > (unsigned)(INT_MAX / 4) || image_local->bytes_per_line > (unsigned)INT_MAX
+        || (image_local->height > 1
+            && (unsigned long long)(image_local->height - 1) * image_local->bytes_per_line
+                   > (unsigned long long)INT_MAX);
+
+    if (nanosvg_row_overflows)
+    {
+        SAIL_LOG_ERROR("SVG: Image dimensions %ux%u are out of the supported range", image_local->width,
+                       image_local->height);
+        sail_destroy_image(image_local);
+        SAIL_LOG_AND_RETURN(SAIL_ERROR_INVALID_IMAGE_DIMENSIONS);
+    }
+#endif
+
     *image = image_local;
 
     return SAIL_OK;
