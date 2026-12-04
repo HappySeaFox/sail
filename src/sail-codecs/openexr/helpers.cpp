@@ -457,17 +457,25 @@ void read_ycbcr_and_convert(OPENEXR_IMF_INTERNAL_NAMESPACE::InputFile& file,
         throw std::runtime_error("Only HALF YCbCr is currently supported");
     }
 
-    // Calculate subsampled dimensions
-    const auto chroma_width = (width + info.ry_xsampling - 1) / info.ry_xsampling;
-    const auto chroma_height = (height + info.ry_ysampling - 1) / info.ry_ysampling;
+    if (info.ry_xsampling < 1 || info.ry_ysampling < 1 || info.by_xsampling < 1 || info.by_ysampling < 1)
+    {
+        throw std::runtime_error("Invalid chroma subsampling factors in OpenEXR file");
+    }
+
+    // Calculate subsampled dimensions. RY and BY carry their own sampling factors, so a buffer sized
+    // after one of them doesn't fit the other.
+    const unsigned ry_width  = (width + info.ry_xsampling - 1) / info.ry_xsampling;
+    const unsigned ry_height = (height + info.ry_ysampling - 1) / info.ry_ysampling;
+    const unsigned by_width  = (width + info.by_xsampling - 1) / info.by_xsampling;
+    const unsigned by_height = (height + info.by_ysampling - 1) / info.by_ysampling;
 
     const auto alpha_width  = info.has_a ? (width + info.a_xsampling - 1) / info.a_xsampling : 0u;
     const auto alpha_height = info.has_a ? (height + info.a_ysampling - 1) / info.a_ysampling : 0u;
 
     // Allocate temporary buffers for Y, RY, BY and A channels
     std::vector<Imath::half> y_buffer((size_t)width * height);
-    std::vector<Imath::half> ry_buffer((size_t)chroma_width * chroma_height);
-    std::vector<Imath::half> by_buffer((size_t)chroma_width * chroma_height);
+    std::vector<Imath::half> ry_buffer((size_t)ry_width * ry_height);
+    std::vector<Imath::half> by_buffer((size_t)by_width * by_height);
     std::vector<Imath::half> a_buffer((size_t)alpha_width * alpha_height);
 
     auto* y_base  = reinterpret_cast<char*>(y_buffer.data());
@@ -476,18 +484,18 @@ void read_ycbcr_and_convert(OPENEXR_IMF_INTERNAL_NAMESPACE::InputFile& file,
 
     y_base = y_base - data_window.min.x * sizeof(Imath::half) - data_window.min.y * (size_t)width * sizeof(Imath::half);
     ry_base = ry_base - (data_window.min.x / info.ry_xsampling) * sizeof(Imath::half)
-              - (data_window.min.y / info.ry_ysampling) * (size_t)chroma_width * sizeof(Imath::half);
+              - (data_window.min.y / info.ry_ysampling) * (size_t)ry_width * sizeof(Imath::half);
     by_base = by_base - (data_window.min.x / info.by_xsampling) * sizeof(Imath::half)
-              - (data_window.min.y / info.by_ysampling) * (size_t)chroma_width * sizeof(Imath::half);
+              - (data_window.min.y / info.by_ysampling) * (size_t)by_width * sizeof(Imath::half);
 
     OPENEXR_IMF_INTERNAL_NAMESPACE::FrameBuffer fb;
     fb.insert("Y", OPENEXR_IMF_INTERNAL_NAMESPACE::Slice(OPENEXR_IMF_INTERNAL_NAMESPACE::HALF, y_base,
                                                          sizeof(Imath::half), width * sizeof(Imath::half), 1, 1));
     fb.insert("RY", OPENEXR_IMF_INTERNAL_NAMESPACE::Slice(OPENEXR_IMF_INTERNAL_NAMESPACE::HALF, ry_base,
-                                                          sizeof(Imath::half), chroma_width * sizeof(Imath::half),
+                                                          sizeof(Imath::half), ry_width * sizeof(Imath::half),
                                                           info.ry_xsampling, info.ry_ysampling));
     fb.insert("BY", OPENEXR_IMF_INTERNAL_NAMESPACE::Slice(OPENEXR_IMF_INTERNAL_NAMESPACE::HALF, by_base,
-                                                          sizeof(Imath::half), chroma_width * sizeof(Imath::half),
+                                                          sizeof(Imath::half), by_width * sizeof(Imath::half),
                                                           info.by_xsampling, info.by_ysampling));
 
     if (info.has_a)
@@ -519,31 +527,38 @@ void read_ycbcr_and_convert(OPENEXR_IMF_INTERNAL_NAMESPACE::InputFile& file,
             // Get Y value (full resolution)
             auto Y = static_cast<float>(y_buffer[y * width + x]);
 
-            // Get RY and BY with bilinear upsampling
-            const auto cx = x / info.ry_xsampling;
-            const auto cy = y / info.ry_ysampling;
-            const auto cx_next = std::min(cx + 1u, chroma_width - 1);
-            const auto cy_next = std::min(cy + 1u, chroma_height - 1);
+            // Get RY and BY with bilinear upsampling, each in its own resolution
+            const auto ry_cx      = x / info.ry_xsampling;
+            const auto ry_cy      = y / info.ry_ysampling;
+            const auto ry_cx_next = std::min(ry_cx + 1u, ry_width - 1);
+            const auto ry_cy_next = std::min(ry_cy + 1u, ry_height - 1);
+
+            const auto by_cx      = x / info.by_xsampling;
+            const auto by_cy      = y / info.by_ysampling;
+            const auto by_cx_next = std::min(by_cx + 1u, by_width - 1);
+            const auto by_cy_next = std::min(by_cy + 1u, by_height - 1);
 
             // Bilinear interpolation weights
-            const auto fx = (x % info.ry_xsampling) / static_cast<float>(info.ry_xsampling);
-            const auto fy = (y % info.ry_ysampling) / static_cast<float>(info.ry_ysampling);
+            const auto ry_fx = (x % info.ry_xsampling) / static_cast<float>(info.ry_xsampling);
+            const auto ry_fy = (y % info.ry_ysampling) / static_cast<float>(info.ry_ysampling);
+            const auto by_fx = (x % info.by_xsampling) / static_cast<float>(info.by_xsampling);
+            const auto by_fy = (y % info.by_ysampling) / static_cast<float>(info.by_ysampling);
 
             // Interpolate RY
-            auto ry00 = static_cast<float>(ry_buffer[cy * chroma_width + cx]);
-            auto ry10 = static_cast<float>(ry_buffer[cy * chroma_width + cx_next]);
-            auto ry01 = static_cast<float>(ry_buffer[cy_next * chroma_width + cx]);
-            auto ry11 = static_cast<float>(ry_buffer[cy_next * chroma_width + cx_next]);
-            auto RY = ry00 * (1 - fx) * (1 - fy) + ry10 * fx * (1 - fy) +
-                       ry01 * (1 - fx) * fy + ry11 * fx * fy;
+            auto ry00 = static_cast<float>(ry_buffer[ry_cy * ry_width + ry_cx]);
+            auto ry10 = static_cast<float>(ry_buffer[ry_cy * ry_width + ry_cx_next]);
+            auto ry01 = static_cast<float>(ry_buffer[ry_cy_next * ry_width + ry_cx]);
+            auto ry11 = static_cast<float>(ry_buffer[ry_cy_next * ry_width + ry_cx_next]);
+            auto RY   = ry00 * (1 - ry_fx) * (1 - ry_fy) + ry10 * ry_fx * (1 - ry_fy) + ry01 * (1 - ry_fx) * ry_fy
+                      + ry11 * ry_fx * ry_fy;
 
             // Interpolate BY
-            auto by00 = static_cast<float>(by_buffer[cy * chroma_width + cx]);
-            auto by10 = static_cast<float>(by_buffer[cy * chroma_width + cx_next]);
-            auto by01 = static_cast<float>(by_buffer[cy_next * chroma_width + cx]);
-            auto by11 = static_cast<float>(by_buffer[cy_next * chroma_width + cx_next]);
-            auto BY = by00 * (1 - fx) * (1 - fy) + by10 * fx * (1 - fy) +
-                       by01 * (1 - fx) * fy + by11 * fx * fy;
+            auto by00 = static_cast<float>(by_buffer[by_cy * by_width + by_cx]);
+            auto by10 = static_cast<float>(by_buffer[by_cy * by_width + by_cx_next]);
+            auto by01 = static_cast<float>(by_buffer[by_cy_next * by_width + by_cx]);
+            auto by11 = static_cast<float>(by_buffer[by_cy_next * by_width + by_cx_next]);
+            auto BY   = by00 * (1 - by_fx) * (1 - by_fy) + by10 * by_fx * (1 - by_fy) + by01 * (1 - by_fx) * by_fy
+                      + by11 * by_fx * by_fy;
 
             float r, g, b;
             if (RY == 0.0f && BY == 0.0f)

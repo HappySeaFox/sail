@@ -475,6 +475,35 @@ static MunitResult test_edge_psd_rle_vs_uncompressed(const MunitParameter params
 }
 
 /*
+ * Test an OpenEXR image whose RY and BY chroma channels are subsampled differently.
+ *
+ * The two chroma planes then have different resolutions and a buffer sized after one of them
+ * doesn't hold the other.
+ */
+static MunitResult test_edge_openexr_chroma_mismatch(const MunitParameter params[], void* user_data)
+{
+    (void)params;
+    (void)user_data;
+
+#ifdef SAIL_HAVE_BUILTIN_OPENEXR
+    const char* path = SAIL_TEST_IMAGES_EDGE_CASES_PATH "/chroma-subsampling-mismatch.exr";
+
+    struct sail_image* image = NULL;
+
+    munit_assert(sail_load_from_file(path, &image) == SAIL_OK);
+    munit_assert_not_null(image);
+    munit_assert(image->width == 512);
+    munit_assert(image->height == 512);
+
+    sail_destroy_image(image);
+
+    return MUNIT_OK;
+#else
+    return MUNIT_SKIP;
+#endif
+}
+
+/*
  * Test an OpenEXR YCbCr image that carries an alpha channel.
  *
  * Every sample in the image is 0.5, alpha included, so the decoded alpha must not be the
@@ -890,6 +919,7 @@ static MunitTest test_suite_tests[] = {
     { (char *)"/memory-boundary",                    test_edge_memory_boundary,                    NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL },
     { (char *)"/nonexistent-file",                   test_edge_nonexistent_file,                   NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL },
     { (char *)"/null-pointers",                      test_edge_null_pointers,                      NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL },
+    { (char *)"/openexr-chroma-mismatch",            test_edge_openexr_chroma_mismatch,            NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL },
     { (char *)"/openexr-ycbcr-alpha",                test_edge_openexr_ycbcr_alpha,                NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL },
     { (char *)"/options-null-state",                 test_edge_options_null_state,                 NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL },
     { (char *)"/partial-frame-cleanup",              test_edge_partial_frame_cleanup,              NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL },
