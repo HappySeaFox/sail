@@ -24,6 +24,7 @@
 */
 
 #include <stdbool.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -473,6 +474,38 @@ static MunitResult test_edge_psd_rle_vs_uncompressed(const MunitParameter params
 #endif
 }
 
+/*
+ * Test an OpenEXR YCbCr image that carries an alpha channel.
+ *
+ * Every sample in the image is 0.5, alpha included, so the decoded alpha must not be the
+ * fully opaque 1.0.
+ */
+static MunitResult test_edge_openexr_ycbcr_alpha(const MunitParameter params[], void* user_data)
+{
+    (void)params;
+    (void)user_data;
+
+#ifdef SAIL_HAVE_BUILTIN_OPENEXR
+    const char* path = SAIL_TEST_IMAGES_ACCEPTANCE_PATH "/openexr/bpp64-rgba-half.ycbcr.exr";
+
+    struct sail_image* image = NULL;
+
+    munit_assert(sail_load_from_file(path, &image) == SAIL_OK);
+    munit_assert_not_null(image);
+    munit_assert(image->pixel_format == SAIL_PIXEL_FORMAT_BPP64_RGBA_HALF);
+
+    /* 0.5 as a half, i.e. what the file actually stores in the A channel. */
+    const uint16_t* pixel = image->pixels;
+    munit_assert(pixel[3] == 0x3800);
+
+    sail_destroy_image(image);
+
+    return MUNIT_OK;
+#else
+    return MUNIT_SKIP;
+#endif
+}
+
 /* Test options with NULL state */
 static MunitResult test_edge_options_null_state(const MunitParameter params[], void* user_data)
 {
@@ -857,6 +890,7 @@ static MunitTest test_suite_tests[] = {
     { (char *)"/memory-boundary",                    test_edge_memory_boundary,                    NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL },
     { (char *)"/nonexistent-file",                   test_edge_nonexistent_file,                   NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL },
     { (char *)"/null-pointers",                      test_edge_null_pointers,                      NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL },
+    { (char *)"/openexr-ycbcr-alpha",                test_edge_openexr_ycbcr_alpha,                NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL },
     { (char *)"/options-null-state",                 test_edge_options_null_state,                 NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL },
     { (char *)"/partial-frame-cleanup",              test_edge_partial_frame_cleanup,              NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL },
     { (char *)"/psd-missing-palette",                test_edge_psd_missing_palette,                NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL },

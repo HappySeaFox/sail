@@ -74,6 +74,7 @@ static const char * const SAIL_TEST_IMAGES[] = {
     "@SAIL_TEST_IMAGES_PATH@/openexr/bpp64-rgba-half.rle.exr",
     "@SAIL_TEST_IMAGES_PATH@/openexr/bpp64-rgba-half.uncompressed.exr",
     "@SAIL_TEST_IMAGES_PATH@/openexr/bpp64-rgba-half.zips.exr",
+    "@SAIL_TEST_IMAGES_PATH@/openexr/bpp64-rgba-half.ycbcr.exr",
     "@SAIL_TEST_IMAGES_PATH@/openexr/bpp32-grayscale-float.exr",
     "@SAIL_TEST_IMAGES_PATH@/openexr/bpp96-rgb-float.exr",
     "@SAIL_TEST_IMAGES_PATH@/openexr/bpp128-rgba-float.exr",

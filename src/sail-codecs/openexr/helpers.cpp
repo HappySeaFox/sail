@@ -319,6 +319,17 @@ ChannelInfo analyze_channels(const OPENEXR_IMF_INTERNAL_NAMESPACE::ChannelList& 
         info.by_ysampling = 1;
     }
 
+    if (info.has_a)
+    {
+        info.a_xsampling = a_channel->xSampling;
+        info.a_ysampling = a_channel->ySampling;
+    }
+    else
+    {
+        info.a_xsampling = 1;
+        info.a_ysampling = 1;
+    }
+
     // Determine pixel type (use first available channel)
     const OPENEXR_IMF_INTERNAL_NAMESPACE::Channel* first_channel = nullptr;
 
@@ -450,12 +461,16 @@ void read_ycbcr_and_convert(OPENEXR_IMF_INTERNAL_NAMESPACE::InputFile& file,
     const auto chroma_width = (width + info.ry_xsampling - 1) / info.ry_xsampling;
     const auto chroma_height = (height + info.ry_ysampling - 1) / info.ry_ysampling;
 
-    // Allocate temporary buffers for Y, RY, BY channels
+    const auto alpha_width  = info.has_a ? (width + info.a_xsampling - 1) / info.a_xsampling : 0u;
+    const auto alpha_height = info.has_a ? (height + info.a_ysampling - 1) / info.a_ysampling : 0u;
+
+    // Allocate temporary buffers for Y, RY, BY and A channels
     std::vector<Imath::half> y_buffer((size_t)width * height);
     std::vector<Imath::half> ry_buffer((size_t)chroma_width * chroma_height);
     std::vector<Imath::half> by_buffer((size_t)chroma_width * chroma_height);
+    std::vector<Imath::half> a_buffer((size_t)alpha_width * alpha_height);
 
-    auto* y_base = reinterpret_cast<char*>(y_buffer.data());
+    auto* y_base  = reinterpret_cast<char*>(y_buffer.data());
     auto* ry_base = reinterpret_cast<char*>(ry_buffer.data());
     auto* by_base = reinterpret_cast<char*>(by_buffer.data());
 
@@ -474,6 +489,17 @@ void read_ycbcr_and_convert(OPENEXR_IMF_INTERNAL_NAMESPACE::InputFile& file,
     fb.insert("BY", OPENEXR_IMF_INTERNAL_NAMESPACE::Slice(OPENEXR_IMF_INTERNAL_NAMESPACE::HALF, by_base,
                                                           sizeof(Imath::half), chroma_width * sizeof(Imath::half),
                                                           info.by_xsampling, info.by_ysampling));
+
+    if (info.has_a)
+    {
+        auto* a_base = reinterpret_cast<char*>(a_buffer.data())
+                       - (data_window.min.x / info.a_xsampling) * sizeof(Imath::half)
+                       - (data_window.min.y / info.a_ysampling) * (size_t)alpha_width * sizeof(Imath::half);
+
+        fb.insert("A", OPENEXR_IMF_INTERNAL_NAMESPACE::Slice(OPENEXR_IMF_INTERNAL_NAMESPACE::HALF, a_base,
+                                                             sizeof(Imath::half), alpha_width * sizeof(Imath::half),
+                                                             info.a_xsampling, info.a_ysampling));
+    }
 
     file.setFrameBuffer(fb);
     file.readPixels(data_window.min.y, data_window.max.y);
@@ -537,7 +563,11 @@ void read_ycbcr_and_convert(OPENEXR_IMF_INTERNAL_NAMESPACE::InputFile& file,
 
             if (info.has_a)
             {
-                *dest++ = Imath::half(1.0f);
+                /* Alpha is not interpolated: it is either full resolution or deliberately coarse. */
+                const auto ax = std::min(x / info.a_xsampling, alpha_width - 1);
+                const auto ay = std::min(y / info.a_ysampling, alpha_height - 1);
+
+                *dest++ = a_buffer[ay * alpha_width + ax];
             }
         }
     }

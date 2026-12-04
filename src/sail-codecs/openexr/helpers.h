@@ -56,6 +56,7 @@ struct ChannelInfo
     int num_channels;                               // Total number of channels
     int ry_xsampling, ry_ysampling;                 // RY channel subsampling
     int by_xsampling, by_ysampling;                 // BY channel subsampling
+    int a_xsampling, a_ysampling;                   // A channel subsampling
 };
 
 /*
