@@ -23,7 +23,9 @@
     SOFTWARE.
 */
 
+#include <cstdint>
 #include <cstring>
+#include <limits>
 #include <memory>
 #include <string>
 
@@ -142,8 +144,24 @@ extern "C" SAIL_EXPORT sail_status_t sail_codec_load_seek_next_frame_v8_openexr(
     /* Get image dimensions and channels from the file. */
     const OPENEXR_IMF_INTERNAL_NAMESPACE::Header& header = openexr_state->input_file->header();
     const Imath::Box2i& data_window = header.dataWindow();
-    openexr_state->width            = static_cast<unsigned>(data_window.max.x - data_window.min.x + 1);
-    openexr_state->height           = static_cast<unsigned>(data_window.max.y - data_window.min.y + 1);
+
+    /* The data window comes from the file, so compute in 64 bits not to overflow int on the way. */
+    const int64_t data_window_width =
+        static_cast<int64_t>(data_window.max.x) - static_cast<int64_t>(data_window.min.x) + 1;
+    const int64_t data_window_height =
+        static_cast<int64_t>(data_window.max.y) - static_cast<int64_t>(data_window.min.y) + 1;
+
+    if (data_window_width <= 0 || data_window_height <= 0
+        || data_window_width > static_cast<int64_t>(std::numeric_limits<unsigned>::max())
+        || data_window_height > static_cast<int64_t>(std::numeric_limits<unsigned>::max()))
+    {
+        SAIL_LOG_ERROR("OpenEXR: Invalid data window (%d, %d) - (%d, %d)", data_window.min.x, data_window.min.y,
+                       data_window.max.x, data_window.max.y);
+        SAIL_LOG_AND_RETURN(SAIL_ERROR_INVALID_IMAGE_DIMENSIONS);
+    }
+
+    openexr_state->width  = static_cast<unsigned>(data_window_width);
+    openexr_state->height = static_cast<unsigned>(data_window_height);
 
     /* Analyze channels. */
     try
