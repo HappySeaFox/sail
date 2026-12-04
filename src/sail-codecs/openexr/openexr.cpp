@@ -27,6 +27,7 @@
 #include <cstring>
 #include <limits>
 #include <memory>
+#include <new>
 #include <string>
 
 #include <Imath/ImathBox.h>
@@ -69,7 +70,7 @@ static sail_status_t alloc_openexr_state(struct sail_io* io,
                                          const struct sail_save_options* save_options,
                                          openexr_state** state)
 {
-    *state = new openexr_state{
+    *state = new (std::nothrow) openexr_state{
         load_options,                                                  // load_options
         save_options,                                                  // save_options
         io,                                                            // io
@@ -82,6 +83,12 @@ static sail_status_t alloc_openexr_state(struct sail_io* io,
         0,                                                             // height
         {}                                                             // channel_info
     };
+
+    /* Exceptions must not escape into the C code that calls us. */
+    if (*state == nullptr)
+    {
+        SAIL_LOG_AND_RETURN(SAIL_ERROR_MEMORY_ALLOCATION);
+    }
 
     return SAIL_OK;
 }
@@ -303,10 +310,19 @@ extern "C" SAIL_EXPORT sail_status_t sail_codec_save_seek_next_frame_v8_openexr(
         return SAIL_ERROR_NO_MORE_FRAMES;
     }
 
-    /* Verify pixel format is supported. */
-    const auto [pixel_type, channel_count] = sail::openexr::sail_to_pixel_type(image->pixel_format);
-    (void)pixel_type;
-    (void)channel_count;
+    /* Verify pixel format is supported. sail_to_pixel_type() throws and we're called from C. */
+    try
+    {
+        const auto [pixel_type, channel_count] = sail::openexr::sail_to_pixel_type(image->pixel_format);
+        (void)pixel_type;
+        (void)channel_count;
+    }
+    catch (const std::exception&)
+    {
+        SAIL_LOG_ERROR("OpenEXR: %s pixel format is not supported for saving",
+                       sail_pixel_format_to_string(image->pixel_format));
+        SAIL_LOG_AND_RETURN(SAIL_ERROR_UNSUPPORTED_PIXEL_FORMAT);
+    }
 
     openexr_state->width  = image->width;
     openexr_state->height = image->height;
