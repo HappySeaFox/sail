@@ -245,36 +245,50 @@ sail_status_t heif_private_fetch_meta_data(struct heif_image_handle* handle,
     /* Fetch XMP */
     num_metadata = heif_image_handle_get_number_of_metadata_blocks(handle, "mime");
 
-    for (int i = 0; i < num_metadata; i++)
+    if (num_metadata > 0)
     {
-        heif_item_id metadata_id;
-        heif_image_handle_get_list_of_metadata_block_IDs(handle, "mime", &metadata_id, 1);
+        void* ptr;
+        SAIL_TRY(sail_malloc((size_t)num_metadata * sizeof(heif_item_id), &ptr));
+        heif_item_id* metadata_ids = ptr;
 
-        const char* content_type = heif_image_handle_get_metadata_content_type(handle, metadata_id);
+        /* XMP is not necessarily the first "mime" block, so fetch them all and look for it. */
+        const int fetched_ids =
+            heif_image_handle_get_list_of_metadata_block_IDs(handle, "mime", metadata_ids, num_metadata);
 
-        if (content_type != NULL && strcmp(content_type, "application/rdf+xml") == 0)
+        for (int i = 0; i < fetched_ids; i++)
         {
-            size_t metadata_size = heif_image_handle_get_metadata_size(handle, metadata_id);
+            const char* content_type = heif_image_handle_get_metadata_content_type(handle, metadata_ids[i]);
+
+            if (content_type == NULL || strcmp(content_type, "application/rdf+xml") != 0)
+            {
+                continue;
+            }
+
+            size_t metadata_size = heif_image_handle_get_metadata_size(handle, metadata_ids[i]);
 
             if (metadata_size > 0)
             {
                 void* metadata;
-                SAIL_TRY(sail_malloc(metadata_size, &metadata));
+                SAIL_TRY_OR_CLEANUP(sail_malloc(metadata_size, &metadata),
+                                    /* cleanup */ sail_free(metadata_ids));
 
-                struct heif_error error = heif_image_handle_get_metadata(handle, metadata_id, metadata);
+                struct heif_error error = heif_image_handle_get_metadata(handle, metadata_ids[i], metadata);
 
                 if (error.code == heif_error_Ok)
                 {
                     struct sail_meta_data_node* meta_data_node_local;
                     SAIL_TRY_OR_CLEANUP(sail_alloc_meta_data_node(&meta_data_node_local),
-                                        /* cleanup */ sail_free(metadata));
+                                        /* cleanup */ sail_free(metadata), sail_free(metadata_ids));
 
                     SAIL_TRY_OR_CLEANUP(sail_alloc_meta_data_and_value_from_known_key(SAIL_META_DATA_XMP,
                                                                                       &meta_data_node_local->meta_data),
-                                        /* cleanup */ sail_free(metadata), sail_destroy_meta_data_node(meta_data_node_local));
+                                        /* cleanup */ sail_free(metadata), sail_free(metadata_ids),
+                                        sail_destroy_meta_data_node(meta_data_node_local));
 
-                    SAIL_TRY_OR_CLEANUP(sail_set_variant_data(meta_data_node_local->meta_data->value, metadata, metadata_size),
-                        /* cleanup */ sail_free(metadata), sail_destroy_meta_data_node(meta_data_node_local));
+                    SAIL_TRY_OR_CLEANUP(
+                        sail_set_variant_data(meta_data_node_local->meta_data->value, metadata, metadata_size),
+                        /* cleanup */ sail_free(metadata), sail_free(metadata_ids),
+                        sail_destroy_meta_data_node(meta_data_node_local));
 
                     *last_meta_data_node = meta_data_node_local;
 
@@ -283,8 +297,11 @@ sail_status_t heif_private_fetch_meta_data(struct heif_image_handle* handle,
 
                 sail_free(metadata);
             }
+
             break;
         }
+
+        sail_free(metadata_ids);
     }
 
     return SAIL_OK;
