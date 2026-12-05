@@ -368,6 +368,23 @@ SAIL_EXPORT sail_status_t sail_codec_load_frame_v8_heif(void* state, struct sail
         SAIL_LOG_AND_RETURN(SAIL_ERROR_UNDERLYING_CODEC);
     }
 
+    /*
+     * The image handle and the decoded image data come from different places in the file, so a malformed
+     * file can promise more in the handle than the decoder actually produces. Copying the promised amount
+     * would read past the decoded plane.
+     */
+    const int decoded_width  = heif_image_get_width(heif_image, heif_channel_interleaved);
+    const int decoded_height = heif_image_get_height(heif_image, heif_channel_interleaved);
+
+    if (decoded_width < 0 || (unsigned)decoded_width < image->width || decoded_height < 0
+        || (unsigned)decoded_height < image->height || stride < 0 || (unsigned)stride < image->bytes_per_line)
+    {
+        heif_image_release(heif_image);
+        SAIL_LOG_ERROR("HEIF: Decoded %dx%d image with stride %d doesn't cover the declared %ux%u image with stride %u",
+                       decoded_width, decoded_height, stride, image->width, image->height, image->bytes_per_line);
+        SAIL_LOG_AND_RETURN(SAIL_ERROR_INVALID_IMAGE_DIMENSIONS);
+    }
+
     /* Copy pixel data. */
     for (unsigned row = 0; row < image->height; row++)
     {
