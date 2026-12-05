@@ -195,6 +195,32 @@ static MunitResult test_edge_empty_memory_buffer(const MunitParameter params[], 
 }
 
 /*
+ * Test a HEIF image whose handle declares more rows than the decoder produces.
+ *
+ * The image is bpp24-rgb.heic with a single byte changed, so the handle reports 16x250 while
+ * the decoded image is 16x64. Copying the declared amount reads past the decoded plane.
+ */
+static MunitResult test_edge_heif_oversized_height(const MunitParameter params[], void* user_data)
+{
+    (void)params;
+    (void)user_data;
+
+#ifdef SAIL_HAVE_BUILTIN_HEIF
+    const char* path = SAIL_TEST_IMAGES_EDGE_CASES_PATH "/oversized-height.heic";
+
+    struct sail_image* image = NULL;
+    sail_status_t status     = sail_load_from_file(path, &image);
+
+    munit_assert(status != SAIL_OK);
+    munit_assert_null(image);
+
+    return MUNIT_OK;
+#else
+    return MUNIT_SKIP;
+#endif
+}
+
+/*
  * Test an animation whose frame duration doesn't fit into the frame delay.
  *
  * The image is bpp24-yuv-animated.avif with the media timescale set to 1 and the sample delta
@@ -910,6 +936,7 @@ static MunitTest test_suite_tests[] = {
     { (char *)"/double-destroy",                     test_edge_double_destroy,                     NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL },
     { (char *)"/early-stop-no-frames",               test_edge_early_stop_no_frames,               NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL },
     { (char *)"/empty-memory-buffer",                test_edge_empty_memory_buffer,                NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL },
+    { (char *)"/heif-oversized-height",              test_edge_heif_oversized_height,              NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL },
     { (char *)"/huge-dimensions-load",               test_edge_huge_dimensions_load,               NULL, NULL, MUNIT_TEST_OPTION_NONE, test_params_huge_dimensions },
     { (char *)"/huge-dimensions-probe",              test_edge_huge_dimensions_probe,              NULL, NULL, MUNIT_TEST_OPTION_NONE, test_params_huge_dimensions },
     { (char *)"/huge-frame-duration",                test_edge_huge_frame_duration,                NULL, NULL, MUNIT_TEST_OPTION_NONE, NULL },

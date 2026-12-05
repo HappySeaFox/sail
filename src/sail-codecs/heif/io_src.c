@@ -54,18 +54,11 @@ int heif_private_reader_read(void* data, size_t size, void* user_data)
         return -1;
     }
 
-    /* If we read all requested bytes, success. */
-    if (bytes_read == size)
-    {
-        return 0;
-    }
-
-    /* Check EOF. */
-    bool is_eof;
-    SAIL_TRY_OR_EXECUTE(context->io->eof(context->io->stream, &is_eof),
-                        /* on error */ return -1);
-
-    return (is_eof) ? 0 : -1;
+    /*
+     * libheif expects the whole requested chunk. Reporting success after a short read leaves the tail
+     * of 'data' uninitialized and libheif parses it as if it came from the file.
+     */
+    return (bytes_read == size) ? 0 : -1;
 }
 
 int heif_private_reader_seek(int64_t position, void* user_data)
@@ -88,9 +81,16 @@ int heif_private_reader_seek(int64_t position, void* user_data)
 
 enum heif_reader_grow_status heif_private_reader_wait_for_file_size(int64_t target_size, void* user_data)
 {
-    (void)target_size;
-    (void)user_data;
+    struct sail_heif_reader_context* context = user_data;
 
-    /* We don't support streaming, so file size is always available. */
-    return heif_reader_grow_status_size_reached;
+    size_t size;
+    SAIL_TRY_OR_EXECUTE(sail_io_size(context->io, &size),
+                        /* on error */ return heif_reader_grow_status_size_beyond_eof);
+
+    /*
+     * Our input never grows, so anything past its end will never be reachable. libheif relies on this
+     * to stop parsing at the end of the file.
+     */
+    return (target_size >= 0 && (uint64_t)target_size <= (uint64_t)size) ? heif_reader_grow_status_size_reached
+                                                                         : heif_reader_grow_status_size_beyond_eof;
 }
