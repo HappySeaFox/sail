@@ -86,7 +86,7 @@ static sail_status_t alloc_heif_state(struct sail_io* io,
         .image_handles    = NULL,
         .num_images       = 0,
         .current_image    = -1,
-        .reader_context   = {.io = NULL, .buffer = NULL, .buffer_size = 0},
+        .reader_context   = {.io = NULL},
         .reader           = {0},
         .encoder          = NULL,
         .encoding_options = NULL,
@@ -133,7 +133,6 @@ static void destroy_heif_state(struct heif_state* heif_state)
         heif_context_free(heif_state->heif_context);
     }
 
-    sail_free(heif_state->reader_context.buffer);
     sail_free(heif_state);
 }
 
@@ -162,13 +161,7 @@ SAIL_EXPORT sail_status_t sail_codec_load_init_v8_heif(struct sail_io* io,
     }
 
     /* Setup reader. */
-    const size_t buffer_size = 64 * 1024;
-    void* buffer;
-    SAIL_TRY(sail_malloc(buffer_size, &buffer));
-
-    heif_state->reader_context.io          = io;
-    heif_state->reader_context.buffer      = buffer;
-    heif_state->reader_context.buffer_size = buffer_size;
+    heif_state->reader_context.io = io;
 
     heif_state->reader.reader_api_version = 1;
     heif_state->reader.get_position       = heif_private_reader_get_position;

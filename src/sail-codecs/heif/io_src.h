@@ -37,8 +37,6 @@ struct sail_io;
 struct sail_heif_reader_context
 {
     struct sail_io* io;
-    void* buffer;
-    size_t buffer_size;
 };
 
 SAIL_HIDDEN int64_t heif_private_reader_get_position(void* user_data);
