@@ -604,19 +604,39 @@ SAIL_EXPORT sail_status_t sail_codec_save_frame_v8_heif(void* state, const struc
             SAIL_LOG_AND_RETURN(SAIL_ERROR_UNDERLYING_CODEC);
         }
 
-        /* Convert interleaved YUV to planar */
-        for (unsigned row = 0; row < image->height; row++)
+        /* Convert interleaved YUV to planar. Both sides hold one component per byte or per 16-bit word. */
+        if (bits_per_component == 8)
         {
-            const uint8_t* src = (const uint8_t*)sail_scan_line(image, row);
-            uint8_t* y_row     = y_data + row * stride_y;
-            uint8_t* cb_row    = cb_data + row * stride_cb;
-            uint8_t* cr_row    = cr_data + row * stride_cr;
-
-            for (unsigned col = 0; col < image->width; col++)
+            for (unsigned row = 0; row < image->height; row++)
             {
-                y_row[col]  = src[col * 3 + 0];
-                cb_row[col] = src[col * 3 + 1];
-                cr_row[col] = src[col * 3 + 2];
+                const uint8_t* src = sail_scan_line(image, row);
+                uint8_t* y_row     = y_data + row * stride_y;
+                uint8_t* cb_row    = cb_data + row * stride_cb;
+                uint8_t* cr_row    = cr_data + row * stride_cr;
+
+                for (unsigned col = 0; col < image->width; col++)
+                {
+                    y_row[col]  = src[col * 3 + 0];
+                    cb_row[col] = src[col * 3 + 1];
+                    cr_row[col] = src[col * 3 + 2];
+                }
+            }
+        }
+        else
+        {
+            for (unsigned row = 0; row < image->height; row++)
+            {
+                const uint16_t* src = sail_scan_line(image, row);
+                uint16_t* y_row     = (uint16_t*)(y_data + row * stride_y);
+                uint16_t* cb_row    = (uint16_t*)(cb_data + row * stride_cb);
+                uint16_t* cr_row    = (uint16_t*)(cr_data + row * stride_cr);
+
+                for (unsigned col = 0; col < image->width; col++)
+                {
+                    y_row[col]  = src[col * 3 + 0];
+                    cb_row[col] = src[col * 3 + 1];
+                    cr_row[col] = src[col * 3 + 2];
+                }
             }
         }
     }

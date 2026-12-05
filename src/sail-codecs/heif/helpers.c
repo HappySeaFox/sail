@@ -143,18 +143,11 @@ bool heif_private_heif_chroma_from_sail_pixel_format(enum SailPixelFormat pixel_
         *bits_per_component = 8;
         return true;
     }
-    case SAIL_PIXEL_FORMAT_BPP30_YUV:
-    {
-        *chroma             = heif_chroma_444;
-        *bits_per_component = 10;
-        return true;
-    }
-    case SAIL_PIXEL_FORMAT_BPP36_YUV:
-    {
-        *chroma             = heif_chroma_444;
-        *bits_per_component = 12;
-        return true;
-    }
+    /*
+     * BPP30-YUV and BPP36-YUV pack their components into 30 and 36 bits per pixel while libheif planes
+     * hold one component per 16-bit word. There is no way to lay the packed components out correctly,
+     * so don't pretend we can save them.
+     */
     case SAIL_PIXEL_FORMAT_BPP48_YUV:
     {
         *chroma             = heif_chroma_444;
