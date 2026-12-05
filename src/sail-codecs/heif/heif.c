@@ -649,6 +649,13 @@ SAIL_EXPORT sail_status_t sail_codec_save_frame_v8_heif(void* state, const struc
         }
     }
 
+    /* Write ICC profile. The image must carry it before it gets encoded. */
+    if (heif_state->save_options->options & SAIL_OPTION_ICCP && image->iccp != NULL)
+    {
+        SAIL_TRY_OR_CLEANUP(heif_private_write_iccp(heif_image, image->iccp),
+                            /* cleanup */ heif_image_release(heif_image));
+    }
+
     /* Encode image. */
     struct heif_image_handle* out_handle = NULL;
     error = heif_context_encode_image(heif_state->heif_context, heif_image, heif_state->encoder,
@@ -659,13 +666,6 @@ SAIL_EXPORT sail_status_t sail_codec_save_frame_v8_heif(void* state, const struc
         heif_image_release(heif_image);
         SAIL_LOG_ERROR("HEIF: Failed to encode image: %s", error.message);
         SAIL_LOG_AND_RETURN(heif_private_heif_error_to_sail_status(&error));
-    }
-
-    /* Write ICC profile. */
-    if (heif_state->save_options->options & SAIL_OPTION_ICCP && image->iccp != NULL)
-    {
-        SAIL_TRY_OR_CLEANUP(heif_private_write_iccp(heif_image, image->iccp),
-                            /* cleanup */ heif_image_handle_release(out_handle), heif_image_release(heif_image));
     }
 
     /* Write metadata only for first frame. */
