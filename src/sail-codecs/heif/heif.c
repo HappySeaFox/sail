@@ -206,7 +206,15 @@ SAIL_EXPORT sail_status_t sail_codec_load_init_v8_heif(struct sail_io* io,
     SAIL_TRY(sail_malloc(heif_state->num_images * sizeof(heif_item_id), &ptr));
     image_ids = ptr;
 
-    heif_context_get_list_of_top_level_image_IDs(heif_state->heif_context, image_ids, heif_state->num_images);
+    const int fetched_ids =
+        heif_context_get_list_of_top_level_image_IDs(heif_state->heif_context, image_ids, heif_state->num_images);
+
+    /* Only the IDs we actually got are initialized. */
+    if (fetched_ids < heif_state->num_images)
+    {
+        SAIL_LOG_TRACE("HEIF: Got %d image IDs while %d images were reported", fetched_ids, heif_state->num_images);
+        heif_state->num_images = fetched_ids;
+    }
 
     /* Get handles for all images. */
     for (int i = 0; i < heif_state->num_images; i++)
